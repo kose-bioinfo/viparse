@@ -8,13 +8,12 @@
 [![Tests](https://img.shields.io/badge/tests-synthetic%20dataset%20included-brightgreen?style=flat-square)](test/)
 ---
 
-<!-- Left-aligned logo with intro text -->
-<p float="left">
-  <img src="docs/logo.svg" alt="viparse logo" width="50" style="float:left; margin-right:15px;">
-  <span>
-    <strong>viparse</strong> is a Snakemake workflow for calling variants from deep-sequenced viral whole genomes and quantifying within-host diversity and selection. It takes paired FASTQ files and a reference, and returns an annotated variant table, selection statistics, founding population sizes, community-structure statistics and figures.
-  </span>
-</p>
+<table border="0">
+<tr>
+<td width="90" valign="middle"><img src="docs/logo.png" alt="viparse logo" width="76"></td>
+<td valign="middle"><strong>viparse</strong> is a Snakemake workflow for calling variants from deep-sequenced viral whole genomes and quantifying within-host diversity and selection. It takes paired FASTQ files and a reference, and returns an annotated variant table, selection statistics, founding population sizes, community-structure statistics and figures.</td>
+</tr>
+</table>
 
 Organism-agnostic. The reference, gene coordinates, thresholds and regions of interest all come from the config, so pointing it at a different virus is an edit to `config/config.yaml` rather than to the code. It suits any design with serially sampled hosts, and gains the founding-population and source-attribution analyses when a source population has also been sequenced: the inoculum of a challenge study, the donor of a transmission pair, or the earliest sample in a series.
 
