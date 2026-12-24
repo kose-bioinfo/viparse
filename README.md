@@ -103,32 +103,21 @@ snakemake --snakefile workflow/Snakefile --configfile test/config.yaml --use-con
 
 `test/` holds a 2,400 bp synthetic reference with two in-frame open reading frames, plus paired reads for a simulated source population and two simulated hosts sampled twice each, at roughly 700x. Six variants are planted at known frequencies, including one that rises from 1.8% in the source to 78% in one host.
 
-> [!NOTE]
-> Everything in `test/` is simulated. There is no real sequence data in this repository. Because the planted frequencies are recorded in `test/expected_variants.tsv`, the test is self-checking: compare `results/tables/variant_table.tsv` against it and the frequencies should agree to within about five percentage points, which is sampling noise at this depth.
-
 ---
 
 ## Design notes
 
 **One joint pileup, not per-sample calling.** Every position is reported in every sample, which is what lets an allele absent from the source population be distinguished from one that was merely not called there. Without this, a variant sitting below the calling threshold in the source looks identical to one that arose de novo.
 
-**Thresholds applied exactly once.** `variant_table.py` is the only place the frequency and depth filters are applied. Everything downstream reads its output, so no analysis can silently use a different filter from the one in your methods.
-
 **The detection floor is reported, not assumed.** For consensus-allele changes the alternate-read count in the source is tested against the per-base error rate, and the smallest read count that would have cleared that test is written out alongside. Below that floor an allele cannot be distinguished from sequencing error, so viparse reports "not detectable" rather than "arose de novo".
 
 **Raup-Crick on both scales.** The 0 to 1 and the -1 to +1 conventions are both in the output, because slopes fitted to one are exactly twice those fitted to the other.
 
-**Principal coordinates, not NMDS.** The ordination reports variance explained and the share of negative eigenvalue mass, which Raup-Crick being non-metric makes substantial. It does not report a stress value, because principal coordinates analysis does not have one.
 
 ---
 
 ## Caveats
 
-> [!IMPORTANT]
-> Founding population estimation is a reimplementation of the beta-binomial method described by Sobel Leonard et al. (2017), not a port of any particular codebase. Validate it against your own estimates before relying on it. Note also the 2019 correction to that paper: the method stands, but its influenza bottleneck estimates were withdrawn by the authors and should not be used as a comparator.
-
-- SnpEff is pinned to `5.4.0a`, the nearest build bioconda carries. Bioconda does not package every lettered point release, so if you need an exact version for reproducibility, download the jar from the SnpEff site rather than loosening the pin. Check what your channel has with `conda search -c bioconda snpeff`.
-- Gene names in the config must match what SnpEff reports, either by name or as its internal `Gene_<start>_<end>` form, both of which are accepted.
 - Gene spans and region boundaries are configuration, not fact, and should be changed deliberately and cited in your methods.
 - Multiallelic sites are skipped rather than split. Split them upstream if your data have any; each one skipped is logged.
 - Single-segment genomes. A segmented virus needs the gene block and the reference handling extending to multiple records.
