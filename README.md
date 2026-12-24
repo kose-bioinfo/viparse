@@ -10,7 +10,7 @@
 
 <table border="0">
 <tr>
-<td width="90" valign="middle"><img src="docs/logo.png" alt="viparse logo" width="76"></td>
+<td width="90" valign="middle"><img src="https://raw.githubusercontent.com/kose-bioinfo/viparse/main/docs/logo.png" alt="viparse logo" width="76"></td>
 <td valign="middle"><strong>viparse</strong> is a Snakemake workflow for calling variants from deep-sequenced viral whole genomes and quantifying within-host diversity and selection. It takes paired FASTQ files and a reference, and returns an annotated variant table, selection statistics, founding population sizes, community-structure statistics and figures.</td>
 </tr>
 </table>
