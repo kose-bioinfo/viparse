@@ -57,4 +57,4 @@ does not model a bottleneck. The test confirms the script runs and writes a sane
 table, nothing more.
 
 The smoke test does not exercise the alignment or variant-calling rules, which need
-the real tools installed. Running the full workflow above does.
+the real tools installed. 
