@@ -1,0 +1,6 @@
+sample	participant	day	batch	fq1	fq2
+source	Source	0	batch1	data/raw/source_R1.fastq.gz	data/raw/source_R2.fastq.gz
+host1_d05	host1	5	batch1	data/raw/host1_d05_R1.fastq.gz	data/raw/host1_d05_R2.fastq.gz
+host1_d07	host1	7	batch1	data/raw/host1_d07_R1.fastq.gz	data/raw/host1_d07_R2.fastq.gz
+host2_d05	host2	5	batch2	data/raw/host2_d05_R1.fastq.gz	data/raw/host2_d05_R2.fastq.gz
+host2_d10	host2	10	batch2	data/raw/host2_d10_R1.fastq.gz	data/raw/host2_d10_R2.fastq.gz

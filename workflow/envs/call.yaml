@@ -1,0 +1,7 @@
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - bcftools =1.13
+  - htslib =1.13
+  - snpeff =5.4.0a

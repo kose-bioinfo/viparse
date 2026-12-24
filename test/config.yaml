@@ -1,0 +1,39 @@
+samples: test/samples.tsv
+
+reference:
+  fasta: test/reference/virus_reference.fasta
+  snpeff_db: virus_reference
+
+source_sample: source
+
+variant_calling:
+  min_base_quality: 20
+  min_mapping_quality: 20
+  min_maf: 0.03
+  min_depth: 400
+  error_rate: 0.001
+
+filtering:
+  excluded_positions: test/excluded_positions.txt
+
+analysis:
+  consensus_threshold: 0.50
+  raup_crick_permutations: 99
+  frame_offset: 0
+
+genes:
+  gene1: [101, 1000]
+  gene2: [1201, 2100]
+
+regions_of_interest:
+  gene: gene2
+  groupings:
+    functional domains:
+      - [20, 60]
+      - [140, 185]
+    binding site:
+      - [20, 60]
+
+threads:
+  align: 2
+  call: 1

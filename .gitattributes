@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.sh      text eol=lf
+*.py      text eol=lf
+*.smk     text eol=lf
+Snakefile text eol=lf
+*.yaml    text eol=lf
+*.yml     text eol=lf
+*.tsv     text eol=lf
+*.md      text eol=lf
+*.gff     text eol=lf
+*.fasta   text eol=lf
+
+*.gz    binary
+*.png   binary
+*.fastq binary

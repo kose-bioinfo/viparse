@@ -1,0 +1,12 @@
+/data/
+/results/
+/logs/
+/resources/*
+!/resources/.gitkeep
+
+.snakemake/
+test/_smoke/
+
+__pycache__/
+*.pyc
+.DS_Store

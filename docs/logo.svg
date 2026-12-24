@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="viparse logo: a funnel of sequencing reads narrowing to one">
+  <title>viparse</title>
+  <!--
+    A stack of reads narrowing to a point: the diversity entering a host, and the
+    few variants that establish. The shape doubles as the v of viparse.
+    Colours are Okabe-Ito, the colourblind-safe palette used in the figures.
+  -->
+  <g fill="#0072B2">
+    <rect x="16" y="18"   width="88" height="8" rx="4"/>
+    <rect x="21" y="32.5" width="78" height="8" rx="4"/>
+    <rect x="27" y="47"   width="66" height="8" rx="4"/>
+    <rect x="33" y="61.5" width="54" height="8" rx="4"/>
+    <rect x="40" y="76"   width="40" height="8" rx="4"/>
+  </g>
+  <rect x="47" y="90.5" width="26" height="8" rx="4" fill="#E69F00"/>
+</svg>

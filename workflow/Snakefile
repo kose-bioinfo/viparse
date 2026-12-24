@@ -1,0 +1,342 @@
+"""
+viparse: viral whole-genome variant calling and within-host diversity analysis.
+
+    snakemake --snakefile workflow/Snakefile --use-conda --cores 8
+
+See README.md.
+"""
+
+import pandas as pd
+
+
+configfile: "config/config.yaml"
+
+
+# ---------------------------------------------------------------- sample sheet
+
+samples = pd.read_table(config["samples"], dtype=str, comment="#").set_index(
+    "sample", drop=False
+)
+SAMPLES = list(samples["sample"])
+SOURCE = config.get("source_sample") or ""
+BATCHES = sorted(set(samples["batch"]))
+
+if SOURCE and SOURCE not in SAMPLES:
+    raise WorkflowError(
+        f"config['source_sample'] is {SOURCE!r}, "
+        f"which is not a sample in {config['samples']}"
+    )
+
+
+def fastqs(wildcards):
+    row = samples.loc[wildcards.sample]
+    return {"fq1": row["fq1"], "fq2": row["fq2"]}
+
+
+# ---------------------------------------------------------------------- target
+
+
+rule all:
+    input:
+        "results/variants/all_samples.annotated.vcf.gz",
+        "results/tables/variant_table.tsv",
+        "results/tables/per_gene_selection.tsv",
+        "results/tables/regions_of_interest.tsv",
+        "results/tables/bottleneck.tsv",
+        "results/tables/consensus_allele_changes.tsv",
+        expand("results/tables/raup_crick_{batch}.tsv", batch=BATCHES),
+        "results/figures/frequency_by_gene.png",
+        "results/figures/selection_histogram.png",
+        "results/figures/bottleneck.png",
+        "results/figures/trajectories.png",
+        "results/qc/multiqc.html",
+
+
+# ------------------------------------------------------------------- reference
+
+
+rule bwa_index:
+    input:
+        config["reference"]["fasta"],
+    output:
+        multiext(config["reference"]["fasta"], ".amb", ".ann", ".bwt", ".pac", ".sa"),
+    log:
+        "logs/bwa_index.log",
+    conda:
+        "envs/align.yaml"
+    shell:
+        "bwa index {input} 2> {log}"
+
+
+rule samtools_faidx:
+    input:
+        config["reference"]["fasta"],
+    output:
+        config["reference"]["fasta"] + ".fai",
+    log:
+        "logs/samtools_faidx.log",
+    conda:
+        "envs/align.yaml"
+    shell:
+        "samtools faidx {input} 2> {log}"
+
+
+# -------------------------------------------------------------------- trimming
+
+
+rule fastp:
+    """Adapter and quality trimming."""
+    input:
+        unpack(fastqs),
+    output:
+        fq1=temp("results/trimmed/{sample}_R1.fastq.gz"),
+        fq2=temp("results/trimmed/{sample}_R2.fastq.gz"),
+        html="results/qc/fastp/{sample}.html",
+        json="results/qc/fastp/{sample}.json",
+    log:
+        "logs/fastp/{sample}.log",
+    threads: config["threads"]["align"]
+    conda:
+        "envs/align.yaml"
+    shell:
+        "fastp --in1 {input.fq1} --in2 {input.fq2}"
+        " --out1 {output.fq1} --out2 {output.fq2}"
+        " --detect_adapter_for_pe --cut_tail --cut_tail_mean_quality 20"
+        " --length_required 50 --thread {threads}"
+        " --html {output.html} --json {output.json} 2> {log}"
+
+
+# ------------------------------------------------------------------- alignment
+
+
+rule bwa_mem:
+    input:
+        fq1="results/trimmed/{sample}_R1.fastq.gz",
+        fq2="results/trimmed/{sample}_R2.fastq.gz",
+        ref=config["reference"]["fasta"],
+        idx=rules.bwa_index.output,
+    output:
+        temp("results/aligned/{sample}.sorted.bam"),
+    log:
+        "logs/bwa_mem/{sample}.log",
+    threads: config["threads"]["align"]
+    conda:
+        "envs/align.yaml"
+    shell:
+        "(bwa mem -t {threads} -R '@RG\\tID:{wildcards.sample}\\tSM:{wildcards.sample}\\tPL:ILLUMINA'"
+        " {input.ref} {input.fq1} {input.fq2}"
+        " | samtools fixmate -m - -"
+        " | samtools sort -@ {threads} -o {output} -) 2> {log}"
+
+
+rule markdup:
+    """Mark duplicates. Duplicates are excluded from every pileup downstream."""
+    input:
+        "results/aligned/{sample}.sorted.bam",
+    output:
+        bam="results/aligned/{sample}.bam",
+        bai="results/aligned/{sample}.bam.bai",
+        stats="results/qc/markdup/{sample}.txt",
+    log:
+        "logs/markdup/{sample}.log",
+    threads: config["threads"]["align"]
+    conda:
+        "envs/align.yaml"
+    shell:
+        "samtools markdup -@ {threads} -f {output.stats} {input} {output.bam} 2> {log} && "
+        "samtools index {output.bam}"
+
+
+# -------------------------------------------------------------- variant calling
+
+
+rule bcftools_call:
+    """Joint pileup across all samples, so every position is reported in every sample."""
+    input:
+        bams=expand("results/aligned/{sample}.bam", sample=SAMPLES),
+        bais=expand("results/aligned/{sample}.bam.bai", sample=SAMPLES),
+        ref=config["reference"]["fasta"],
+        fai=rules.samtools_faidx.output,
+    output:
+        "results/variants/raw.vcf.gz",
+    log:
+        "logs/bcftools_call.log",
+    params:
+        baseq=config["variant_calling"]["min_base_quality"],
+        mapq=config["variant_calling"]["min_mapping_quality"],
+    threads: config["threads"]["call"]
+    conda:
+        "envs/call.yaml"
+    shell:
+        "(bcftools mpileup -f {input.ref}"
+        " --min-BQ {params.baseq} --min-MQ {params.mapq}"
+        " --annotate FORMAT/AD,FORMAT/DP --max-depth 100000"
+        " --redo-BAQ --rf 2 --ff UNMAP,SECONDARY,QCFAIL,DUP"
+        " {input.bams}"
+        " | bcftools call --multiallelic-caller --variants-only --ploidy 1"
+        " --threads {threads} -Oz -o {output}) 2> {log}"
+
+
+rule snpeff:
+    input:
+        "results/variants/raw.vcf.gz",
+    output:
+        vcf="results/variants/all_samples.annotated.vcf.gz",
+        csv="results/qc/snpeff_summary.csv",
+    log:
+        "logs/snpeff.log",
+    params:
+        db=config["reference"]["snpeff_db"],
+    conda:
+        "envs/call.yaml"
+    shell:
+        "(snpEff -noLog -csvStats {output.csv} {params.db} {input}"
+        " | bgzip > {output.vcf} && bcftools index -t {output.vcf}) 2> {log}"
+
+
+# ------------------------------------------------------------------- filtering
+
+
+rule variant_table:
+    """Flatten the VCF, apply the thresholds, drop excluded positions, join metadata."""
+    input:
+        vcf="results/variants/all_samples.annotated.vcf.gz",
+        samples=config["samples"],
+        excluded=config["filtering"]["excluded_positions"],
+    output:
+        table="results/tables/variant_table.tsv",
+        sites="results/tables/site_annotations.tsv",
+    log:
+        "logs/variant_table.log",
+    params:
+        min_maf=config["variant_calling"]["min_maf"],
+        min_depth=config["variant_calling"]["min_depth"],
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/variant_table.py"
+
+
+# -------------------------------------------------------------------- analysis
+
+
+rule selection:
+    """dN/dS by Nei-Gojobori site counting, plus the per-gene density test."""
+    input:
+        table="results/tables/variant_table.tsv",
+        sites="results/tables/site_annotations.tsv",
+        ref=config["reference"]["fasta"],
+    output:
+        per_gene="results/tables/per_gene_selection.tsv",
+        genome="results/tables/genome_selection.tsv",
+    log:
+        "logs/selection.log",
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/selection.py"
+
+
+rule regions_of_interest:
+    """Test named regions within one gene for excess non-synonymous change."""
+    input:
+        sites="results/tables/site_annotations.tsv",
+        ref=config["reference"]["fasta"],
+    output:
+        "results/tables/regions_of_interest.tsv",
+    log:
+        "logs/regions_of_interest.log",
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/regions_of_interest.py"
+
+
+rule bottleneck:
+    """Founding population size per host, by beta-binomial maximum likelihood."""
+    input:
+        table="results/tables/variant_table.tsv",
+    output:
+        table="results/tables/bottleneck.tsv",
+    log:
+        "logs/bottleneck.log",
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/bottleneck.py"
+
+
+rule consensus_changes:
+    """Alleles reaching the consensus threshold, with the source read-support test."""
+    input:
+        table="results/tables/variant_table.tsv",
+        sites="results/tables/site_annotations.tsv",
+        vcf="results/variants/all_samples.annotated.vcf.gz",
+    output:
+        "results/tables/consensus_allele_changes.tsv",
+    log:
+        "logs/consensus_changes.log",
+    params:
+        threshold=config["analysis"]["consensus_threshold"],
+        error_rate=config["variant_calling"]["error_rate"],
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/consensus_changes.py"
+
+
+rule raup_crick:
+    """Raup-Crick dissimilarity and principal coordinates, per batch."""
+    input:
+        table="results/tables/variant_table.tsv",
+    output:
+        dissimilarity="results/tables/raup_crick_{batch}.tsv",
+        ordination="results/tables/pcoa_{batch}.tsv",
+    log:
+        "logs/raup_crick/{batch}.log",
+    params:
+        permutations=config["analysis"]["raup_crick_permutations"],
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/raup_crick.py"
+
+
+# --------------------------------------------------------------------- figures
+
+
+rule figures:
+    input:
+        table="results/tables/variant_table.tsv",
+        sites="results/tables/site_annotations.tsv",
+        bottleneck="results/tables/bottleneck.tsv",
+        changes="results/tables/consensus_allele_changes.tsv",
+    output:
+        by_gene="results/figures/frequency_by_gene.png",
+        histogram="results/figures/selection_histogram.png",
+        bottleneck="results/figures/bottleneck.png",
+        trajectories="results/figures/trajectories.png",
+    log:
+        "logs/figures.log",
+    conda:
+        "envs/analysis.yaml"
+    script:
+        "scripts/figures.py"
+
+
+# -------------------------------------------------------------------------- QC
+
+
+rule multiqc:
+    input:
+        expand("results/qc/fastp/{sample}.json", sample=SAMPLES),
+        expand("results/qc/markdup/{sample}.txt", sample=SAMPLES),
+        "results/qc/snpeff_summary.csv",
+    output:
+        "results/qc/multiqc.html",
+    log:
+        "logs/multiqc.log",
+    conda:
+        "envs/analysis.yaml"
+    shell:
+        "multiqc --force --filename {output} results/qc 2> {log}"
