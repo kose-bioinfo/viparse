@@ -51,7 +51,7 @@ viparse implements:
 | `raup_crick_<batch>.tsv`, `pcoa_<batch>.tsv` | Whether hosts share a viral population or each follow their own trajectory |
 | `results/figures/` | Frequency by gene, selection histogram, founding population sizes, variant trajectories |
 
-Two selection tests are reported because they answer different questions. dN/dS asks about the **composition** of a gene's variation, given that roughly four in five possible single-base changes are non-synonymous by the genetic code alone. The density test asks how **much** variation a gene carries relative to its share of the coding genome. A gene can pass one and fail the other, and reporting only one of them is how a gene with eight non-synonymous and no synonymous variants gets mistaken for a selection signal when the genetic code alone predicts it.
+
 
 ---
 
